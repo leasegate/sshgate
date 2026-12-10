@@ -35,7 +35,8 @@ jobs:
           mvn -B -Pnative package
           if ($LASTEXITCODE -ne 0) { exit 1 }
           New-Item -ItemType Directory -Force build\native | Out-Null
-          Copy-Item target\sshgate.dll build\native\
+          Copy-Item target\*.dll build\native\
+          Get-ChildItem build\native | Format-Table Name, Length
       - name: Build sshgate.exe around it
         run: mvn -B -Djrexe "-Djr.source=url" package
       - name: Drive the tray on the native library

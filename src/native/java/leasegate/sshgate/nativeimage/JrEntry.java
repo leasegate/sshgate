@@ -15,6 +15,13 @@ public final class JrEntry {
     static int jrMain(IsolateThread thread, int argc, CCharPointerPointer argv) {
         var args = new String[argc];
         for (var i = 0; i < argc; i++) args[i] = utf8(argv.read(i));
+        // AWT (the tray icon) is a set of DLLs native-image writes beside this one; they are looked for there
+        var self = System.getenv("JR_NATIVE_DLL");
+        if (self != null) {
+            var dir = java.nio.file.Path.of(self).toAbsolutePath().getParent().toString();
+            System.setProperty("java.library.path", dir);
+            System.setProperty("java.home", dir);
+        }
         SshgateMain.main(args);
         return 0;
     }
