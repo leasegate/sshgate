@@ -38,4 +38,4 @@ try {
     if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
     Get-Content "$out\stdout.txt", "$out\stderr.txt" -ErrorAction SilentlyContinue | Select-Object -First 60
 }
-if (Select-String -Quiet 'Missing\w*RegistrationError|NoSuchMethodError|ClassNotFoundException|UnsatisfiedLinkError' "$out\stderr.txt") { throw 'something is missing from the native image' }
+if (Select-String -Quiet 'Unsupported\w*Error|Exception in thread|Missing\w*RegistrationError|NoSuchMethodError|ClassNotFoundException|UnsatisfiedLinkError' "$out\stderr.txt") { throw 'something is missing from the native image' }

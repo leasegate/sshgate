@@ -266,6 +266,9 @@
                             <buildArgs>
                                 <buildArg>-Os</buildArg>
                                 <buildArg>-march=compatibility</buildArg>
+                                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                                <buildArg>-H:+SharedArenaSupport</buildArg>
+                                <buildArg>-H:-UnlockExperimentalVMOptions</buildArg>
                                 <buildArg>--enable-native-access=ALL-UNNAMED</buildArg>
                                 <buildArg>-R:MaxHeapSize=96m</buildArg>
                             </buildArgs>
