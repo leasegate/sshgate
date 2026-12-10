@@ -1,4 +1,4 @@
-# Builds the Windows native library and the jr launcher around it, and smoke tests them.
+# Builds the Windows native library and the jr launcher around it, and drives the tray on both.
 name: Native
 on:
   push:
@@ -12,26 +12,40 @@ jobs:
       - uses: actions/checkout@v4
       - uses: graalvm/setup-graalvm@v1
         with: { distribution: graalvm, java-version: '25', cache: maven, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Build the jar and run the rule trial
+        shell: pwsh
+        run: |
+          mvn -B -q package "dependency:build-classpath" "-Dmdep.outputFile=target/cp.txt"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          mvn -B -q test-compile
+          $cp = "target/classes;target/test-classes;$(Get-Content target/cp.txt)"
+          java -cp $cp leasegate.sshgate.LongApprovalTrial
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          java -cp $cp leasegate.sshgate.PrepareTrialHome trialpassphrase
+      - name: Drive the tray on the JVM, tracing what native-image must be told
+        shell: pwsh
+        run: |
+          $java = (Get-Command java).Source
+          ./ci/ui-smoke.ps1 -Name jvm -Exe $java -AppArgs '-agentlib:native-image-agent=config-output-dir=build/agent,config-write-period-secs=5', '--enable-native-access=ALL-UNNAMED', '-jar', 'target/sshgate.jar'
       - name: Build the native library
         shell: pwsh
         run: |
+          $meta = New-Item -ItemType Directory -Force src\main\resources\META-INF\native-image\io.github.leasegate\sshgate
+          Copy-Item build\agent\* $meta -Recurse
           mvn -B -Pnative package
           if ($LASTEXITCODE -ne 0) { exit 1 }
           New-Item -ItemType Directory -Force build\native | Out-Null
           Copy-Item target\sshgate.dll build\native\
-      - name: Rule trial
-        shell: pwsh
-        run: |
-          mvn -B -q test-compile "dependency:build-classpath" "-Dmdep.outputFile=target/cp.txt"
-          java -cp "target/classes;target/test-classes;$(Get-Content target/cp.txt)" leasegate.sshgate.LongApprovalTrial
       - name: Build sshgate.exe around it
         run: mvn -B -Djrexe "-Djr.source=url" package
-      - name: Smoke test the exe on the native library
+      - name: Drive the tray on the native library
         shell: pwsh
-        run: |
-          $p = Start-Process target\jr\release\sshgate.exe "-Xjr:native.path=$PWD\build\native\sshgate.dll config" -Wait -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-          Get-Content out.txt, err.txt
-          if ($p.ExitCode -ne 0) { exit 1 }
-          Get-ChildItem target\jr\release | Format-Table Name, Length
+        run: ./ci/ui-smoke.ps1 -Name native -Exe "$PWD\target\jr\release\sshgate.exe" -AppArgs "-Xjr:native.path=$PWD\build\native\sshgate.dll"
       - uses: actions/upload-artifact@v4
-        with: { name: sshgate-release, path: target/jr/release/ }
+        if: always()
+        with:
+          name: sshgate-build
+          path: |
+            target/jr/release/
+            build/smoke/
+            build/agent/
