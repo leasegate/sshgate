@@ -1,0 +1,37 @@
+# Builds the Windows native library and the jr launcher around it, and smoke tests them.
+name: Native
+on:
+  push:
+    branches: [jr110-native]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: graalvm/setup-graalvm@v1
+        with: { distribution: graalvm, java-version: '25', cache: maven, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Build the native library
+        shell: pwsh
+        run: |
+          mvn -B -Pnative package
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force build\native | Out-Null
+          Copy-Item target\sshgate.dll build\native\
+      - name: Rule trial
+        shell: pwsh
+        run: |
+          mvn -B -q test-compile "dependency:build-classpath" "-Dmdep.outputFile=target/cp.txt"
+          java -cp "target/classes;target/test-classes;$(Get-Content target/cp.txt)" leasegate.sshgate.LongApprovalTrial
+      - name: Build sshgate.exe around it
+        run: mvn -B -Djrexe "-Djr.source=url" package
+      - name: Smoke test the exe on the native library
+        shell: pwsh
+        run: |
+          $p = Start-Process target\jr\release\sshgate.exe "-Xjr:native.path=$PWD\build\native\sshgate.dll config" -Wait -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          Get-Content out.txt, err.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Get-ChildItem target\jr\release | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with: { name: sshgate-release, path: target/jr/release/ }
