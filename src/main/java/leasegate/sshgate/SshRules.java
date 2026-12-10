@@ -27,6 +27,24 @@ final class SshRules implements LeaseRules<SshScope> {
         return s.host() == null && base.minutes() > ANY_HOST_CAP ? new DurationCaps.Result(ANY_HOST_CAP, "a key for any host") : base;
     }
 
+    /// A login to ONE named server may run a day under a long-lived anchor (an agent session or an
+    /// app), whatever the hop and descendant caps say: a batch that opens a connection per worker
+    /// and reconnects when one drops cannot be re-approved every couple of hours. Anything beyond
+    /// four hours asks for the passphrase. A shell or a terminal as anchor, and a key for any host,
+    /// keep the shorter caps.
+    static final int LONG_APPROVAL_MINUTES = 1440;
+    static final int PASSPHRASE_OVER_MINUTES = 240;
+
+    @Override public DurationCaps.Result capByScope(DurationCaps.Result base, SshScope s, AnchorCategory category) {
+        var capped = capByScope(base, s);
+        var longLived = category == AnchorCategory.AGENT_SESSION || category == AnchorCategory.ORDINARY_PROCESS;
+        // a zero stays zero: an anchor with 30 or more live descendants is not selectable at all
+        return s.host() != null && longLived && base.minutes() > 0 && capped.minutes() < LONG_APPROVAL_MINUTES
+            ? new DurationCaps.Result(LONG_APPROVAL_MINUTES, "a named server under a long-lived anchor") : capped;
+    }
+
+    @Override public boolean needsPassphrase(SshScope s, int minutes) { return needsPassphrase(s) || minutes > PASSPHRASE_OVER_MINUTES; }
+
     @Override public int keyedMaxMinutes(SshScope s) { return 240; }
 
     @Override public int riskBase(SshScope s) { return s.host() == null ? 2 : 1; }
