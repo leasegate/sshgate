@@ -12,6 +12,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: graalvm/setup-graalvm@v1
         with: { distribution: graalvm, java-version: '25', cache: maven, github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Build leasegate from its branch (until it is on Maven Central)
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch fxtray-0.4.1 https://github.com/leasegate/leasegate.git $env:RUNNER_TEMP\leasegate
+          mvn -B -q -f $env:RUNNER_TEMP\leasegate\pom.xml install -DskipTests
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Build the jar and run the rule trial
         shell: pwsh
         run: |
@@ -35,8 +41,7 @@ jobs:
           mvn -B -Pnative package
           if ($LASTEXITCODE -ne 0) { exit 1 }
           New-Item -ItemType Directory -Force build\native | Out-Null
-          Copy-Item target\*.dll build\native\
-          Get-ChildItem build\native | Format-Table Name, Length
+          Copy-Item target\sshgate.dll build\native\
       - name: Build sshgate.exe around it
         run: mvn -B -Djrexe "-Djr.source=url" package
       - name: Drive the tray on the native library
